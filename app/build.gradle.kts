@@ -1,3 +1,4 @@
+
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.compose)
@@ -5,23 +6,24 @@ plugins {
 
 android {
     namespace = "com.ryzen.tvremote"
+
     compileSdk {
         version = release(37)
     }
 
     defaultConfig {
-        applicationId = "com.ryzen.tvremote"
+        applicationId = "com.deepak.mitvremote"
         minSdk = 24
         targetSdk = 37
-        versionCode = 6
-        versionName = "1.3.2"
+        versionCode = 1
+        versionName = "1.0.0"
 
-        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+        testInstrumentationRunner =
+            "androidx.test.runner.AndroidJUnitRunner"
     }
 
     buildTypes {
         debug {
-            // Installs next to the signed release build instead of replacing it.
             applicationIdSuffix = ".debug"
         }
         release {
@@ -29,10 +31,12 @@ android {
             signingConfig = signingConfigs.getByName("debug")
         }
     }
+
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_11
         targetCompatibility = JavaVersion.VERSION_11
     }
+
     buildFeatures {
         compose = true
         buildConfig = true
