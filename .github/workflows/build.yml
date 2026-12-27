@@ -2,9 +2,9 @@ name: Build TV Remote APK
 
 on:
   push:
-    branches: [ main ]
+    branches: [ full-remote ]
   pull_request:
-    branches: [ main ]
+    branches: [ full-remote ]
   workflow_dispatch:
 
 jobs:
