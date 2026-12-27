@@ -1,3 +1,4 @@
+
 package com.ryzen.tvremote
 
 import com.ryzen.tvremote.ui.components.VoicePanel
@@ -8,7 +9,6 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import android.Manifest
 import android.content.Intent
 import android.graphics.Color as AndroidColor
-import android.net.Uri
 import android.os.Bundle
 import android.view.KeyEvent
 import androidx.activity.ComponentActivity
@@ -56,7 +56,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import com.ryzen.tvremote.apps.AppShortcut
 import com.ryzen.tvremote.protocol.ConnectionStatus
@@ -77,7 +76,6 @@ import com.ryzen.tvremote.ui.components.SwipePad
 import com.ryzen.tvremote.ui.components.TopBar
 import com.ryzen.tvremote.ui.components.TutorialSheet
 import com.ryzen.tvremote.ui.components.TypePanel
-import com.ryzen.tvremote.ui.components.UpdateDialog
 import com.ryzen.tvremote.ui.theme.Motion
 import com.ryzen.tvremote.ui.theme.TVRemoteTheme
 import com.ryzen.tvremote.ui.theme.isDarkTheme
@@ -180,12 +178,10 @@ fun TVRemoteScreen(viewModel: MainViewModel) {
     val isTyping by viewModel.isTyping.collectAsState()
     val showSettings by viewModel.showSettings.collectAsState()
     val showTutorial by viewModel.showTutorial.collectAsState()
-    val availableUpdate by viewModel.availableUpdate.collectAsState()
 
     var showAddApp by remember { mutableStateOf(false) }
     var editingApp by remember { mutableStateOf<AppShortcut?>(null) }
 
-    val context = LocalContext.current
     val scheme = MaterialTheme.colorScheme
     val connected = status is ConnectionStatus.Connected
     val hasTv = currentIp.isNotEmpty()
@@ -205,6 +201,7 @@ fun TVRemoteScreen(viewModel: MainViewModel) {
     val micPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         if (granted) viewModel.startVoice() else viewModel.notify("Voice search needs the microphone")
     }
+
     val startVoice = {
         if (viewModel.hasMicPermission()) viewModel.startVoice()
         else micPermission.launch(Manifest.permission.RECORD_AUDIO)
@@ -404,7 +401,6 @@ fun TVRemoteScreen(viewModel: MainViewModel) {
             hapticsEnabled = hapticsEnabled,
             volumeKeysControlTv = volumeKeys,
             autoKeyboard = autoKeyboard,
-            versionName = viewModel.getAppVersion(),
             onControlModeChange = { viewModel.setControlMode(it) },
             onThemeModeChange = { viewModel.setThemeMode(it) },
             onPureBlackChange = { viewModel.setAmoledMode(it) },
@@ -429,10 +425,6 @@ fun TVRemoteScreen(viewModel: MainViewModel) {
                 viewModel.showSettings.value = false
                 viewModel.openTutorial()
             },
-            onCheckUpdate = {
-                viewModel.showSettings.value = false
-                viewModel.checkForUpdates(manual = true)
-            },
             onDismiss = { viewModel.showSettings.value = false }
         )
     }
@@ -456,24 +448,5 @@ fun TVRemoteScreen(viewModel: MainViewModel) {
 
     if (showTutorial) {
         TutorialSheet(onDismiss = { viewModel.dismissTutorial() })
-    }
-
-    availableUpdate?.let { update ->
-        UpdateDialog(
-            updateInfo = update,
-            currentVersion = viewModel.getAppVersion(),
-            onDownload = { url ->
-                try {
-                    val intent = Intent(Intent.ACTION_VIEW, Uri.parse(url)).apply {
-                        flags = Intent.FLAG_ACTIVITY_NEW_TASK
-                    }
-                    context.startActivity(intent)
-                } catch (e: Exception) {
-                    viewModel.notify("Couldn't open the browser")
-                }
-                viewModel.dismissUpdate(ignoreForNow = false)
-            },
-            onDismiss = { viewModel.dismissUpdate(ignoreForNow = true) }
-        )
     }
 }

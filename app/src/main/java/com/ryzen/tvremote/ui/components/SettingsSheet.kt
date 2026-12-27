@@ -1,3 +1,4 @@
+
 package com.ryzen.tvremote.ui.components
 
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -14,7 +15,6 @@ import androidx.compose.material.icons.rounded.Gamepad
 import androidx.compose.material.icons.rounded.Keyboard
 import androidx.compose.material.icons.rounded.Link
 import androidx.compose.material.icons.rounded.Palette
-import androidx.compose.material.icons.rounded.SystemUpdate
 import androidx.compose.material.icons.rounded.Tv
 import androidx.compose.material.icons.rounded.Vibration
 import androidx.compose.material3.Icon
@@ -46,7 +46,6 @@ fun SettingsSheet(
     hapticsEnabled: Boolean,
     volumeKeysControlTv: Boolean,
     autoKeyboard: Boolean,
-    versionName: String,
     onControlModeChange: (ControlMode) -> Unit,
     onThemeModeChange: (ThemeMode) -> Unit,
     onPureBlackChange: (Boolean) -> Unit,
@@ -58,7 +57,6 @@ fun SettingsSheet(
     onSwitchTv: () -> Unit,
     onRePair: () -> Unit,
     onTutorial: () -> Unit,
-    onCheckUpdate: () -> Unit,
     onDismiss: () -> Unit
 ) {
     val track = MaterialTheme.colorScheme.surfaceContainerHighest
@@ -109,8 +107,7 @@ fun SettingsSheet(
 
         SectionLabel("About")
         Group {
-            NavRow(0, 2, Icons.AutoMirrored.Rounded.HelpOutline, "Quick tour", "Gestures and tips", onTutorial)
-            NavRow(1, 2, Icons.Rounded.SystemUpdate, "Check for updates", "Version $versionName", onCheckUpdate)
+            NavRow(0, 1, Icons.AutoMirrored.Rounded.HelpOutline, "Quick tour", "Gestures and tips", onTutorial)
         }
     }
 }

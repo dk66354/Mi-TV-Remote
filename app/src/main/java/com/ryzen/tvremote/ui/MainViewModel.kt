@@ -1,3 +1,4 @@
+
 package com.ryzen.tvremote.ui
 
 import android.Manifest
@@ -19,8 +20,6 @@ import com.ryzen.tvremote.protocol.ImeField
 import com.ryzen.tvremote.protocol.KeyDirection
 import com.ryzen.tvremote.protocol.RemoteKey
 import com.ryzen.tvremote.protocol.VolumeState
-import com.ryzen.tvremote.update.AppUpdateInfo
-import com.ryzen.tvremote.update.UpdateChecker
 import com.ryzen.tvremote.voice.VoiceRecorder
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -47,7 +46,6 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         private const val KEY_LAST_NAME = "last_tv_name"
         private const val KEY_AMOLED_MODE = "is_amoled_mode"
         private const val KEY_TUTORIAL_SEEN = "has_seen_tutorial"
-        private const val KEY_IGNORED_UPDATE = "ignored_update_version"
         private const val KEY_CONTROL_MODE = "control_mode"
         private const val KEY_HAPTICS = "haptics_enabled"
         private const val KEY_VOLUME_KEYS = "volume_keys_control_tv"
@@ -101,7 +99,6 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     /** The quick tour opens by itself once, the first time a TV connects. */
     val showTutorial = MutableStateFlow(false)
-    val availableUpdate = MutableStateFlow<AppUpdateInfo?>(null)
 
     private val _toastEvent = MutableSharedFlow<String>(extraBufferCapacity = 4)
     val toastEvent: SharedFlow<String> = _toastEvent.asSharedFlow()
@@ -218,11 +215,6 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     }
                 }
             }
-        }
-
-        viewModelScope.launch {
-            delay(2500L)
-            checkForUpdates(manual = false)
         }
     }
 
@@ -527,19 +519,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 }
                 _voice.value = VoiceUi.Idle
             }
-            "update" -> availableUpdate.value = AppUpdateInfo(
-                latestVersion = "1.3.0",
-                releaseNotes = "## Fixes\n\n- **Typing works everywhere**: now also in the Play Store search.\n- Hold `power` to open the TV's power menu.\n\n## What's new\n\n- **Voice search**: tap the mic and talk. See [the README](https://github.com/souravkl11/android-tv-remote) for *details*.\n  - Works with YouTube too\n1. First step\n2. Second step",
-                releaseUrl = "https://example.com",
-                apkDownloadUrl = null
-            )
             "close" -> {
                 showSettings.value = false
                 showDevicePicker.value = false
                 showPinDialog.value = false
                 showTutorial.value = false
                 isTyping.value = false
-                availableUpdate.value = null
             }
         }
     }
@@ -571,33 +556,6 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun openTutorial() {
         showTutorial.value = true
-    }
-
-    // ---- Updates -----------------------------------------------------------------------------
-
-    fun getAppVersion(): String = BuildConfig.VERSION_NAME
-
-    fun checkForUpdates(manual: Boolean = false) {
-        viewModelScope.launch {
-            val currentVersion = getAppVersion()
-            val update = UpdateChecker.checkForUpdate(currentVersion)
-            if (update != null) {
-                val ignoredVersion = prefs.getString(KEY_IGNORED_UPDATE, "")
-                if (manual || ignoredVersion != update.latestVersion) {
-                    availableUpdate.value = update
-                }
-            } else if (manual) {
-                _toastEvent.emit("You're up to date (v$currentVersion)")
-            }
-        }
-    }
-
-    fun dismissUpdate(ignoreForNow: Boolean = true) {
-        val update = availableUpdate.value
-        if (ignoreForNow && update != null) {
-            prefs.edit().putString(KEY_IGNORED_UPDATE, update.latestVersion).apply()
-        }
-        availableUpdate.value = null
     }
 
     override fun onCleared() {
