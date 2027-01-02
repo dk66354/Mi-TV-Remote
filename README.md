@@ -7,7 +7,7 @@ An Android app to control Android TV and Google TV devices over Wi-Fi.
 
 - TV discovery over Wi-Fi
 - PIN-based pairing
-- Swipe and D-pad controls
+- D-pad controls
 - Keyboard input
 - TV volume control
 - App shortcuts

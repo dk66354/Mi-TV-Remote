@@ -1,8 +1,10 @@
+
 package com.ryzen.tvremote.ui.components
 
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Box
@@ -29,6 +31,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -50,8 +53,9 @@ import kotlinx.coroutines.launch
 private val OkSize = 112.dp
 
 /**
- * D-pad mode: a ring with four arrow segments and a cookie-shaped OK button in the middle.
- * Tap an arrow to step, hold it to repeat. Tap OK to select, hold OK to long-press.
+ * Premium circular D-pad.
+ * Tap an arrow to step, hold it to repeat.
+ * Tap OK to select, hold OK to long-press.
  */
 @Composable
 fun DPad(
@@ -68,8 +72,12 @@ fun DPad(
     val scheme = MaterialTheme.colorScheme
     val okDown = pressed == RemoteKey.DPAD_CENTER
 
-    // OK: cookie relaxes into a circle, shrinks and twists while held.
-    val okMorph = animateFloatAsState(if (okDown) 1f else 0f, Motion.fastSpatial(), label = "okMorph")
+    val okMorph = animateFloatAsState(
+        if (okDown) 1f else 0f,
+        Motion.fastSpatial(),
+        label = "okMorph"
+    )
+
     val okScale = animateFloatAsState(
         targetValue = when {
             okLong -> 0.84f
@@ -79,16 +87,19 @@ fun DPad(
         animationSpec = Motion.fastSpatial(),
         label = "okScale"
     )
+
     val okColor by animateColorAsState(
         targetValue = if (okLong) scheme.tertiary else scheme.primary,
         animationSpec = Motion.effects(),
         label = "okColor"
     )
+
     val segmentGlow = animateFloatAsState(
         targetValue = if (pressed != null && !okDown) 1f else 0f,
         animationSpec = Motion.effects(),
         label = "segmentGlow"
     )
+
     var lastSegment by remember { mutableStateOf(RemoteKey.DPAD_UP) }
     if (pressed != null && !okDown) lastSegment = pressed!!
 
@@ -97,7 +108,20 @@ fun DPad(
     Box(
         modifier = modifier
             .clip(CircleShape)
-            .background(scheme.surfaceContainerLow)
+            .background(
+                Brush.radialGradient(
+                    colors = listOf(
+                        scheme.surfaceContainerHigh,
+                        scheme.surfaceContainer,
+                        scheme.surfaceContainerLow
+                    )
+                )
+            )
+            .border(
+                width = 1.5.dp,
+                color = scheme.primary.copy(alpha = 0.28f),
+                shape = CircleShape
+            )
             .semantics { contentDescription = "Directional pad" }
             .drawBehind {
                 val outer = size.minDimension / 2f
@@ -105,9 +129,29 @@ fun DPad(
                 val gap = 10.dp.toPx()
                 val inner = okRadiusPx + gap
 
-                // Well around the OK button.
-                drawCircle(scheme.surfaceContainerHigh, radius = inner, center = c)
+                // Soft outer blue ring
+                drawCircle(
+                    color = highlight.copy(alpha = 0.10f),
+                    radius = outer - 5.dp.toPx(),
+                    center = c,
+                    style = Stroke(width = 2.dp.toPx())
+                )
 
+                // Inner OK button well
+                drawCircle(
+                    color = scheme.surface.copy(alpha = 0.75f),
+                    radius = inner,
+                    center = c
+                )
+
+                drawCircle(
+                    color = highlight.copy(alpha = 0.18f),
+                    radius = inner,
+                    center = c,
+                    style = Stroke(width = 1.5.dp.toPx())
+                )
+
+                // Active directional segment glow
                 val glow = segmentGlow.value
                 if (glow > 0.01f) {
                     val startAngle = when (lastSegment) {
@@ -116,15 +160,27 @@ fun DPad(
                         RemoteKey.DPAD_LEFT -> 135f
                         else -> 225f
                     }
+
                     val mid = (outer + inner) / 2f
+
                     drawArc(
-                        color = highlight.copy(alpha = 0.20f * glow),
+                        color = highlight.copy(alpha = 0.32f * glow),
                         startAngle = startAngle + 3f,
                         sweepAngle = 84f,
                         useCenter = false,
                         topLeft = Offset(c.x - mid, c.y - mid),
                         size = Size(mid * 2, mid * 2),
                         style = Stroke(width = outer - inner - gap)
+                    )
+
+                    drawArc(
+                        color = highlight.copy(alpha = 0.75f * glow),
+                        startAngle = startAngle + 3f,
+                        sweepAngle = 84f,
+                        useCenter = false,
+                        topLeft = Offset(c.x - mid, c.y - mid),
+                        size = Size(mid * 2, mid * 2),
+                        style = Stroke(width = 2.dp.toPx())
                     )
                 }
             }
@@ -134,6 +190,7 @@ fun DPad(
                     val dx = down.position.x - size.width / 2f
                     val dy = down.position.y - size.height / 2f
                     val zone = SwipeMath.dpadZone(dx, dy, okRadiusPx)
+
                     pressed = zone
 
                     var repeatJob: Job? = null
@@ -159,12 +216,15 @@ fun DPad(
                         while (true) {
                             val event = awaitPointerEvent()
                             val change = event.changes.firstOrNull { it.id == down.id } ?: break
+
                             if (!change.pressed) {
                                 change.consume()
                                 break
                             }
                         }
+
                         longJob?.cancel()
+
                         if (zone == RemoteKey.DPAD_CENTER) {
                             if (longActive) {
                                 longActive = false
@@ -177,7 +237,11 @@ fun DPad(
                     } finally {
                         longJob?.cancel()
                         repeatJob?.cancel()
-                        if (longActive) onKey(RemoteKey.DPAD_CENTER, KeyDirection.END_LONG)
+
+                        if (longActive) {
+                            onKey(RemoteKey.DPAD_CENTER, KeyDirection.END_LONG)
+                        }
+
                         okLong = false
                         pressed = null
                     }
@@ -185,10 +249,33 @@ fun DPad(
             },
         contentAlignment = Alignment.Center
     ) {
-        Chevron(Icons.Rounded.KeyboardArrowUp, "Up", pressed == RemoteKey.DPAD_UP, Modifier.align(Alignment.TopCenter))
-        Chevron(Icons.Rounded.KeyboardArrowDown, "Down", pressed == RemoteKey.DPAD_DOWN, Modifier.align(Alignment.BottomCenter))
-        Chevron(Icons.Rounded.KeyboardArrowLeft, "Left", pressed == RemoteKey.DPAD_LEFT, Modifier.align(Alignment.CenterStart))
-        Chevron(Icons.Rounded.KeyboardArrowRight, "Right", pressed == RemoteKey.DPAD_RIGHT, Modifier.align(Alignment.CenterEnd))
+        Chevron(
+            Icons.Rounded.KeyboardArrowUp,
+            "Up",
+            pressed == RemoteKey.DPAD_UP,
+            Modifier.align(Alignment.TopCenter)
+        )
+
+        Chevron(
+            Icons.Rounded.KeyboardArrowDown,
+            "Down",
+            pressed == RemoteKey.DPAD_DOWN,
+            Modifier.align(Alignment.BottomCenter)
+        )
+
+        Chevron(
+            Icons.Rounded.KeyboardArrowLeft,
+            "Left",
+            pressed == RemoteKey.DPAD_LEFT,
+            Modifier.align(Alignment.CenterStart)
+        )
+
+        Chevron(
+            Icons.Rounded.KeyboardArrowRight,
+            "Right",
+            pressed == RemoteKey.DPAD_RIGHT,
+            Modifier.align(Alignment.CenterEnd)
+        )
 
         MorphBox(
             from = Polygons.Cookie,
@@ -208,21 +295,33 @@ fun DPad(
                 color = scheme.onPrimary,
                 fontSize = 24.sp,
                 fontWeight = FontWeight.Bold,
-                letterSpacing = 0.5.sp
+                letterSpacing = 0.8.sp
             )
         }
     }
 }
 
 @Composable
-private fun Chevron(icon: ImageVector, description: String, active: Boolean, modifier: Modifier) {
+private fun Chevron(
+    icon: ImageVector,
+    description: String,
+    active: Boolean,
+    modifier: Modifier
+) {
     val scheme = MaterialTheme.colorScheme
-    val amount = animateFloatAsState(if (active) 1f else 0f, Motion.fastSpatial(), label = "chevron")
+
+    val amount = animateFloatAsState(
+        if (active) 1f else 0f,
+        Motion.fastSpatial(),
+        label = "chevron"
+    )
+
     val tint by animateColorAsState(
         targetValue = if (active) scheme.primary else scheme.onSurfaceVariant,
         animationSpec = Motion.effects(),
         label = "chevronTint"
     )
+
     Icon(
         imageVector = icon,
         contentDescription = description,
@@ -231,9 +330,9 @@ private fun Chevron(icon: ImageVector, description: String, active: Boolean, mod
             .padding(16.dp)
             .size(40.dp)
             .graphicsLayer {
-                val s = 1f + 0.25f * amount.value
-                scaleX = s
-                scaleY = s
+                val scale = 1f + 0.25f * amount.value
+                scaleX = scale
+                scaleY = scale
             }
     )
 }

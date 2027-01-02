@@ -1,159 +1,384 @@
 
-package com.ryzen.tvremote.ui.components
+package com.ryzen.tvremote
 
+import com.ryzen.tvremote.ui.components.VoicePanel
+import com.ryzen.tvremote.ui.VoiceUi
+import androidx.compose.runtime.key
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.activity.compose.rememberLauncherForActivityResult
+import android.Manifest
+import android.content.Intent
+import android.graphics.Color as AndroidColor
+import android.os.Bundle
+import android.view.KeyEvent
+import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.activity.viewModels
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.HelpOutline
-import androidx.compose.material.icons.automirrored.rounded.VolumeUp
-import androidx.compose.material.icons.rounded.Apps
-import androidx.compose.material.icons.rounded.Check
-import androidx.compose.material.icons.rounded.ChevronRight
-import androidx.compose.material.icons.rounded.Contrast
-import androidx.compose.material.icons.rounded.DarkMode
-import androidx.compose.material.icons.rounded.Gamepad
-import androidx.compose.material.icons.rounded.Keyboard
-import androidx.compose.material.icons.rounded.Link
-import androidx.compose.material.icons.rounded.Palette
-import androidx.compose.material.icons.rounded.Tv
-import androidx.compose.material.icons.rounded.Vibration
-import androidx.compose.material3.Icon
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Switch
-import androidx.compose.material3.SwitchDefaults
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.unit.dp
-import com.ryzen.tvremote.ui.ControlMode
-import com.ryzen.tvremote.ui.ThemeMode
-import com.ryzen.tvremote.ui.theme.supportsDynamicColor
+import com.ryzen.tvremote.apps.AppShortcut
+import com.ryzen.tvremote.protocol.ConnectionStatus
+import com.ryzen.tvremote.protocol.RemoteKey
+import com.ryzen.tvremote.ui.MainViewModel
+import com.ryzen.tvremote.ui.components.AppStrip
+import com.ryzen.tvremote.ui.components.ConnectionStage
+import com.ryzen.tvremote.ui.components.ControlDeck
+import com.ryzen.tvremote.ui.components.DPad
+import com.ryzen.tvremote.ui.components.DevicePickerSheet
+import com.ryzen.tvremote.ui.components.LocalHapticsEnabled
+import com.ryzen.tvremote.ui.components.PairingSheet
+import com.ryzen.tvremote.ui.components.SettingsSheet
+import com.ryzen.tvremote.ui.components.TopBar
+import com.ryzen.tvremote.ui.components.TutorialSheet
+import com.ryzen.tvremote.ui.components.TypePanel
+import com.ryzen.tvremote.ui.theme.Motion
+import com.ryzen.tvremote.ui.theme.TVRemoteTheme
+import com.ryzen.tvremote.ui.theme.isDarkTheme
+import kotlinx.coroutines.launch
 
-private val ThemeOptions = listOf(
-    SegmentOption(ThemeMode.SYSTEM, "System"),
-    SegmentOption(ThemeMode.LIGHT, "Light"),
-    SegmentOption(ThemeMode.DARK, "Dark")
-)
+class MainActivity : ComponentActivity() {
 
-@Composable
-fun SettingsSheet(
-    controlMode: ControlMode,
-    themeMode: ThemeMode,
-    isDark: Boolean,
-    pureBlack: Boolean,
-    dynamicColor: Boolean,
-    hapticsEnabled: Boolean,
-    volumeKeysControlTv: Boolean,
-    autoKeyboard: Boolean,
-    onControlModeChange: (ControlMode) -> Unit,
-    onThemeModeChange: (ThemeMode) -> Unit,
-    onPureBlackChange: (Boolean) -> Unit,
-    onDynamicColorChange: (Boolean) -> Unit,
-    onHapticsChange: (Boolean) -> Unit,
-    onVolumeKeysChange: (Boolean) -> Unit,
-    onAutoKeyboardChange: (Boolean) -> Unit,
-    onAddApp: () -> Unit,
-    onSwitchTv: () -> Unit,
-    onRePair: () -> Unit,
-    onTutorial: () -> Unit,
-    onDismiss: () -> Unit
-) {
-    val track = MaterialTheme.colorScheme.surfaceContainerHighest
+    private val viewModel: MainViewModel by viewModels()
 
-    RemoteSheet(title = "Settings", onDismiss = onDismiss) {
-        Group {
-            GroupRow(
-                index = 0, count = 4,
-                title = "Control style",
-                subtitle = "How you move around the TV",
-                icon = Icons.Rounded.Gamepad,
-                below = {
-                    ModeSwitch(controlMode, onControlModeChange, Modifier.fillMaxWidth(), trackColor = track)
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        enableEdgeToEdge()
+        handleDebugExtras(intent)
+
+        setContent {
+            val themeMode by viewModel.themeMode.collectAsState()
+            val pureBlack by viewModel.isAmoledMode.collectAsState()
+            val dynamicColor by viewModel.dynamicColor.collectAsState()
+            val haptics by viewModel.hapticsEnabled.collectAsState()
+
+            // Status and navigation bar icons follow the app's theme, not the system's.
+            val dark = isDarkTheme(themeMode)
+            DisposableEffect(dark) {
+                val style = if (dark) SystemBarStyle.dark(AndroidColor.TRANSPARENT)
+                else SystemBarStyle.light(AndroidColor.TRANSPARENT, AndroidColor.TRANSPARENT)
+                enableEdgeToEdge(statusBarStyle = style, navigationBarStyle = style)
+                onDispose { }
+            }
+
+            TVRemoteTheme(themeMode = themeMode, pureBlack = pureBlack, dynamicColor = dynamicColor) {
+                CompositionLocalProvider(LocalHapticsEnabled provides haptics) {
+                    TVRemoteScreen(viewModel)
                 }
-            )
-            ToggleRow(1, 4, Icons.Rounded.Vibration, "Haptic feedback", "A light tick on every press", hapticsEnabled, onHapticsChange)
-            ToggleRow(2, 4, Icons.AutoMirrored.Rounded.VolumeUp, "Phone volume buttons", "Change the TV volume, not the phone's", volumeKeysControlTv, onVolumeKeysChange)
-            ToggleRow(3, 4, Icons.Rounded.Keyboard, "Keyboard pops up", "Opens when the TV asks for text, like search or a code", autoKeyboard, onAutoKeyboardChange)
-        }
-
-        SectionLabel("Look")
-        val lookCount = 2 + if (supportsDynamicColor) 1 else 0
-        Group {
-            GroupRow(
-                index = 0, count = lookCount,
-                title = "Theme",
-                icon = Icons.Rounded.DarkMode,
-                below = {
-                    SegmentedPills(ThemeOptions, themeMode, onThemeModeChange, Modifier.fillMaxWidth(), height = 44.dp, trackColor = track)
-                }
-            )
-            ToggleRow(
-                1, lookCount, Icons.Rounded.Contrast, "Pure black",
-                if (isDark) "True black background for OLED screens" else "Only applies to the dark theme",
-                pureBlack, onPureBlackChange, enabled = isDark
-            )
-            if (supportsDynamicColor) {
-                ToggleRow(2, lookCount, Icons.Rounded.Palette, "Wallpaper colours", "Match the colours of your phone", dynamicColor, onDynamicColorChange)
             }
         }
+    }
 
-        SectionLabel("TV and apps")
-        Group {
-            NavRow(0, 3, Icons.Rounded.Apps, "Add an app shortcut", "Press and hold a shortcut to edit, move or remove it", onAddApp)
-            NavRow(1, 3, Icons.Rounded.Tv, "Switch TV", "Scan your Wi-Fi or connect by IP address", onSwitchTv)
-            NavRow(2, 3, Icons.Rounded.Link, "Pair again", "Fixes a remote that stopped connecting", onRePair)
-        }
+    private fun handleDebugExtras(intent: Intent) {
+        if (!BuildConfig.DEBUG) return
+        viewModel.setDemo(intent.getStringExtra("demo"))
+        viewModel.debugOpen(intent.getStringExtra("open"))
+    }
 
-        SectionLabel("About")
-        Group {
-            NavRow(0, 1, Icons.AutoMirrored.Rounded.HelpOutline, "Quick tour", "Gestures and tips", onTutorial)
+    override fun onStart() {
+        super.onStart()
+        viewModel.onForeground()
+    }
+
+    override fun onStop() {
+        super.onStop()
+        viewModel.onBackground()
+    }
+
+    /** Phone volume buttons drive the TV volume while connected (can be turned off in Settings). */
+    private fun volumeKeyFor(keyCode: Int): RemoteKey? = when (keyCode) {
+        KeyEvent.KEYCODE_VOLUME_UP -> RemoteKey.VOLUME_UP
+        KeyEvent.KEYCODE_VOLUME_DOWN -> RemoteKey.VOLUME_DOWN
+        else -> null
+    }
+
+    private fun interceptsVolume(): Boolean =
+        viewModel.volumeKeysControlTv.value && viewModel.connectionStatus.value is ConnectionStatus.Connected
+
+    override fun onKeyDown(keyCode: Int, event: KeyEvent?): Boolean {
+        val key = volumeKeyFor(keyCode)
+        if (key != null && interceptsVolume()) {
+            viewModel.sendKey(key)
+            return true
         }
+        return super.onKeyDown(keyCode, event)
+    }
+
+    override fun onKeyUp(keyCode: Int, event: KeyEvent?): Boolean {
+        if (volumeKeyFor(keyCode) != null && interceptsVolume()) return true
+        return super.onKeyUp(keyCode, event)
     }
 }
 
 @Composable
-private fun ToggleRow(
-    index: Int,
-    count: Int,
-    icon: ImageVector,
-    title: String,
-    subtitle: String,
-    checked: Boolean,
-    onChange: (Boolean) -> Unit,
-    enabled: Boolean = true
-) {
-    GroupRow(
-        index = index, count = count,
-        title = title, subtitle = subtitle, icon = icon,
-        role = Role.Switch,
-        onClick = if (enabled) ({ onChange(!checked) }) else null,
-        trailing = {
-            Switch(
-                checked = checked && enabled,
-                onCheckedChange = null,
-                enabled = enabled,
-                thumbContent = if (checked && enabled) {
-                    { Icon(Icons.Rounded.Check, null, modifier = Modifier.size(SwitchDefaults.IconSize)) }
-                } else null
-            )
-        }
-    )
-}
+fun TVRemoteScreen(viewModel: MainViewModel) {
+    val status by viewModel.connectionStatus.collectAsState()
+    val volumeState by viewModel.volumeState.collectAsState()
+    val deviceName by viewModel.currentName.collectAsState()
+    val currentIp by viewModel.currentIp.collectAsState()
+    val discoveredDevices by viewModel.discoveredDevices.collectAsState()
+    val isScanning by viewModel.isScanning.collectAsState()
+    val themeMode by viewModel.themeMode.collectAsState()
+    val pureBlack by viewModel.isAmoledMode.collectAsState()
+    val dynamicColor by viewModel.dynamicColor.collectAsState()
+    val hapticsEnabled by viewModel.hapticsEnabled.collectAsState()
+    val volumeKeys by viewModel.volumeKeysControlTv.collectAsState()
+    val autoKeyboard by viewModel.autoKeyboard.collectAsState()
+    val typingField by viewModel.typingField.collectAsState()
+    val voice by viewModel.voice.collectAsState()
+    val shortcuts by viewModel.appShortcuts.collectAsState()
 
-@Composable
-private fun NavRow(index: Int, count: Int, icon: ImageVector, title: String, subtitle: String, onClick: () -> Unit) {
-    GroupRow(
-        index = index, count = count,
-        title = title, subtitle = subtitle, icon = icon,
-        onClick = onClick,
-        trailing = {
-            Icon(
-                Icons.Rounded.ChevronRight,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.size(22.dp)
+    val showPinDialog by viewModel.showPinDialog.collectAsState()
+    val showDevicePicker by viewModel.showDevicePicker.collectAsState()
+    val isTyping by viewModel.isTyping.collectAsState()
+    val showSettings by viewModel.showSettings.collectAsState()
+    val showTutorial by viewModel.showTutorial.collectAsState()
+    val scheme = MaterialTheme.colorScheme
+    val connected = status is ConnectionStatus.Connected
+    val hasTv = currentIp.isNotEmpty()
+    val snackbar = remember { SnackbarHostState() }
+
+    BackHandler(enabled = isTyping) { viewModel.closeTyping() }
+    BackHandler(enabled = voice !is VoiceUi.Idle) { viewModel.stopVoice() }
+
+    // Typing and voice only make sense while connected.
+    LaunchedEffect(connected) {
+        if (!connected) {
+            viewModel.closeTyping()
+            viewModel.stopVoice()
+        }
+    }
+
+    val micPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        if (granted) viewModel.startVoice() else viewModel.notify("Voice search needs the microphone")
+    }
+
+    val startVoice = {
+        if (viewModel.hasMicPermission()) viewModel.startVoice()
+        else micPermission.launch(Manifest.permission.RECORD_AUDIO)
+    }
+
+    LaunchedEffect(Unit) {
+        viewModel.toastEvent.collect { message ->
+            launch {
+                snackbar.currentSnackbarData?.dismiss()
+                snackbar.showSnackbar(message)
+            }
+        }
+    }
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(scheme.background)
+            .statusBarsPadding()
+            .navigationBarsPadding()
+            .imePadding(),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        TopBar(
+            status = status,
+            deviceName = deviceName,
+            hasTv = hasTv,
+            onDevicePickerClick = { viewModel.showDevicePicker.value = true },
+            onPowerKey = { direction -> viewModel.sendKey(RemoteKey.POWER, direction) },
+            onSettingsClick = { viewModel.showSettings.value = true }
+        )
+
+        // Shortcuts step aside while typing so the pad keeps its room above the keyboard.
+        AnimatedVisibility(
+            visible = !isTyping,
+            enter = fadeIn() + expandVertically(),
+            exit = fadeOut() + shrinkVertically()
+        ) {
+            AppStrip(
+                shortcuts = shortcuts,
+                enabled = connected,
+                onLaunch = { viewModel.launchApp(it) },
+                onMove = { app, delta -> viewModel.moveShortcut(app.id, delta) },
+                onRemove = { viewModel.removeShortcut(it.id) },
+                modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 4.dp)
             )
         }
-    )
-}
+
+        Box(
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 12.dp)
+        ) {
+            AnimatedContent(
+                targetState = connected,
+                transitionSpec = {
+                    (fadeIn(Motion.effects()) + scaleIn(Motion.spatial(), initialScale = 0.92f)) togetherWith
+                        fadeOut(Motion.effects())
+                },
+                label = "stage"
+            ) { isConnected ->
+                if (isConnected) {
+                    BoxWithConstraints(
+                        modifier = Modifier.fillMaxSize(),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        DPad(
+                            onKey = { key, direction -> viewModel.sendKey(key, direction) },
+                            modifier = Modifier.size(minOf(maxWidth, maxHeight, 340.dp))
+                        )
+                    }
+                } else {
+                    ConnectionStage(
+                        status = status,
+                        deviceName = deviceName,
+                        hasTv = hasTv,
+                        isScanning = isScanning,
+                        onRetry = { viewModel.reconnect() },
+                        onChooseTv = { viewModel.showDevicePicker.value = true },
+                        onRePair = { viewModel.rePair() },
+                        onEnterCode = { viewModel.showPinDialog.value = true },
+                        modifier = Modifier.fillMaxSize()
+                    )
+                }
+            }
+
+            SnackbarHost(
+                hostState = snackbar,
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .padding(bottom = 12.dp)
+            ) { data ->
+                Box(
+                    modifier = Modifier
+                        .clip(CircleShape)
+                        .background(scheme.inverseSurface)
+                        .padding(horizontal = 20.dp, vertical = 12.dp)
+                ) {
+                    Text(
+                        text = data.visuals.message,
+                        color = scheme.inverseOnSurface,
+                        style = MaterialTheme.typography.labelLarge
+                    )
+                }
+            }
+        }
+
+        if (voice !is VoiceUi.Idle) {
+            VoicePanel(
+                state = voice,
+                onStop = { viewModel.stopVoice() },
+                modifier = Modifier.padding(bottom = 12.dp)
+            )
+        } else if (isTyping) {
+            // Docked above the keyboard; the pad above stays usable. A new TV field starts fresh.
+            key(typingField) {
+                TypePanel(
+                    initialText = typingField?.value.orEmpty(),
+                    hint = typingField?.label,
+                    onSendText = { viewModel.sendText(it) },
+                    onKey = { viewModel.sendKey(it) },
+                    onClose = { viewModel.closeTyping() },
+                    modifier = Modifier.padding(start = 12.dp, end = 12.dp, bottom = 8.dp)
+                )
+            }
+        } else {
+            ControlDeck(
+                isMuted = volumeState.isMuted,
+                volumeLevel = volumeState.level,
+                volumeMax = volumeState.max,
+                enabled = connected,
+                onKey = { key -> viewModel.sendKey(key) },
+                onKeyboardClick = { viewModel.openTyping() },
+                onVoiceClick = startVoice,
+                modifier = Modifier.padding(bottom = 12.dp)
+            )
+        }
+    }
+
+    // ---- Sheets & dialogs --------------------------------------------------------------------
+
+    if (showPinDialog) {
+        PairingSheet(
+            deviceName = deviceName,
+            onConfirm = { pin -> viewModel.finishPairing(pin) },
+            onDismiss = { viewModel.showPinDialog.value = false }
+        )
+    }
+
+    if (showDevicePicker) {
+        DevicePickerSheet(
+            currentIp = currentIp,
+            connectedIp = (status as? ConnectionStatus.Connected)?.host,
+            discoveredDevices = discoveredDevices,
+            isScanning = isScanning,
+            onScanClick = { viewModel.scanDevices() },
+            onConnect = { ip, name -> viewModel.connectToTv(ip, name) },
+            onDismiss = { viewModel.showDevicePicker.value = false }
+        )
+    }
+
+    if (showSettings) {
+        SettingsSheet(
+            themeMode = themeMode,
+            isDark = isDarkTheme(themeMode),
+            pureBlack = pureBlack,
+            dynamicColor = dynamicColor,
+            hapticsEnabled = hapticsEnabled,
+            volumeKeysControlTv = volumeKeys,
+            autoKeyboard = autoKeyboard,
+            onThemeModeChange = { viewModel.setThemeMode(it) },
+            onPureBlackChange = { viewModel.setAmoledMode(it) },
+            onDynamicColorChange = { viewModel.setDynamicColor(it) },
+            onHapticsChange = { viewModel.setHapticsEnabled(it) },
+            onVolumeKeysChange = { viewModel.setVolumeKeysControlTv(it) },
+            onAutoKeyboardChange = { viewModel.setAutoKeyboard(it) },
+            onSwitchTv = {
+                viewModel.showSettings.value = false
+                viewModel.showDevicePicker.value = true
+            },
+            onRePair = {
+                viewModel.showSettings.value = false
+                viewModel.rePair()
+            },
+            onTutorial = {
+                viewModel.showSettings.value = false
+                viewModel.openTutorial()
+            },
+            onDismiss = { viewModel.showSettings.value = false }
+        )
+    }

@@ -1,7 +1,9 @@
+
 package com.ryzen.tvremote.ui.components
 
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -13,6 +15,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.PowerSettingsNew
 import androidx.compose.material.icons.rounded.Settings
@@ -21,11 +24,14 @@ import androidx.compose.material.icons.rounded.TvOff
 import androidx.compose.material.icons.rounded.UnfoldMore
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.ryzen.tvremote.protocol.ConnectionStatus
@@ -47,12 +53,13 @@ fun TopBar(
     val connected = status is ConnectionStatus.Connected
 
     val statusLabel = when (status) {
-        is ConnectionStatus.Connected -> "Connected"
-        is ConnectionStatus.Connecting -> "Connecting…"
-        is ConnectionStatus.NeedsPairing -> "Waiting for code"
-        is ConnectionStatus.Error -> "Can't connect"
-        is ConnectionStatus.Disconnected -> if (hasTv) "Not connected" else "Tap to choose"
+        is ConnectionStatus.Connected -> "CONNECTED"
+        is ConnectionStatus.Connecting -> "CONNECTING..."
+        is ConnectionStatus.NeedsPairing -> "WAITING FOR CODE"
+        is ConnectionStatus.Error -> "CAN'T CONNECT"
+        is ConnectionStatus.Disconnected -> if (hasTv) "NOT CONNECTED" else "TAP TO CHOOSE"
     }
+
     val statusColor by animateColorAsState(
         targetValue = when (status) {
             is ConnectionStatus.Connected -> RemoteTheme.status.success
@@ -67,72 +74,92 @@ fun TopBar(
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 8.dp),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
+            .padding(horizontal = 16.dp, vertical = 10.dp),
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        PressSurface(
+        Surface(
             onClick = onDevicePickerClick,
             modifier = Modifier
                 .weight(1f)
-                .height(60.dp),
-            description = "Choose TV. ${if (hasTv) deviceName else "No TV"}, $statusLabel"
+                .height(72.dp),
+            shape = MaterialTheme.shapes.large,
+            color = scheme.surfaceContainer,
+            contentColor = scheme.onSurface,
+            tonalElevation = 0.dp,
+            shadowElevation = 3.dp
         ) {
             Row(
                 modifier = Modifier
                     .fillMaxSize()
-                    .padding(start = 9.dp, end = 14.dp),
+                    .padding(horizontal = 12.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 StatusBadge(status)
                 Spacer(Modifier.width(12.dp))
-                Column(modifier = Modifier.weight(1f)) {
+
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.Center
+                ) {
                     Text(
-                        text = if (hasTv) deviceName else "No TV yet",
+                        text = if (hasTv) deviceName else "Connect your TV",
                         style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
                         color = scheme.onSurface,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
-                    Text(
-                        text = statusLabel,
-                        style = MaterialTheme.typography.labelMedium,
-                        color = statusColor,
-                        maxLines = 1
-                    )
+                    Spacer(Modifier.height(3.dp))
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Box(
+                            Modifier
+                                .size(7.dp)
+                                .clip(CircleShape)
+                                .background(statusColor)
+                        )
+                        Spacer(Modifier.width(6.dp))
+                        Text(
+                            text = statusLabel,
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = statusColor,
+                            maxLines = 1
+                        )
+                    }
                 }
+
                 Icon(
                     imageVector = Icons.Rounded.UnfoldMore,
-                    contentDescription = null,
+                    contentDescription = "Choose TV",
                     tint = scheme.onSurfaceVariant,
                     modifier = Modifier.size(20.dp)
                 )
             }
         }
 
-        // Tap toggles power; hold for the TV's power menu.
         HoldableKey(
             icon = Icons.Rounded.PowerSettingsNew,
             description = "Power",
             longPressLabel = "Power menu",
             onKey = onPowerKey,
-            size = 60.dp,
-            iconSize = 26.dp,
+            size = 58.dp,
+            iconSize = 25.dp,
             color = scheme.errorContainer,
             contentColor = scheme.onErrorContainer,
             enabled = connected
         )
+
         IconSurface(
             icon = Icons.Rounded.Settings,
             description = "Settings",
             onClick = onSettingsClick,
-            size = 60.dp,
+            size = 58.dp,
             iconSize = 24.dp
         )
     }
 }
 
-/** Circle that blooms into a cookie when the TV connects; a tumbling loader while it tries. */
 @Composable
 private fun StatusBadge(status: ConnectionStatus) {
     val scheme = MaterialTheme.colorScheme
@@ -140,20 +167,26 @@ private fun StatusBadge(status: ConnectionStatus) {
     val busy = status is ConnectionStatus.Connecting || status is ConnectionStatus.NeedsPairing
     val isError = status is ConnectionStatus.Error
 
-    val bloom = animateFloatAsState(if (connected) 1f else 0f, Motion.spatial(), label = "bloom")
+    val bloom = animateFloatAsState(
+        if (connected) 1f else 0f,
+        Motion.spatial(),
+        label = "bloom"
+    )
+
     val container by animateColorAsState(
         targetValue = when {
             connected -> RemoteTheme.status.success
             isError -> scheme.errorContainer
-            else -> scheme.surfaceContainerHighest
+            else -> scheme.primaryContainer
         },
         animationSpec = Motion.effects(),
         label = "badgeColor"
     )
+
     val tint = when {
         connected -> RemoteTheme.status.onSuccess
         isError -> scheme.onErrorContainer
-        else -> scheme.onSurfaceVariant
+        else -> scheme.onPrimaryContainer
     }
 
     MorphBox(
@@ -162,7 +195,7 @@ private fun StatusBadge(status: ConnectionStatus) {
         progress = { bloom.value },
         rotation = { bloom.value * 45f },
         color = container,
-        modifier = Modifier.size(42.dp)
+        modifier = Modifier.size(44.dp)
     ) {
         if (busy) {
             LoadingMorph(color = RemoteTheme.status.warning, size = 22.dp)
@@ -171,7 +204,7 @@ private fun StatusBadge(status: ConnectionStatus) {
                 imageVector = if (isError) Icons.Rounded.TvOff else Icons.Rounded.Tv,
                 contentDescription = null,
                 tint = tint,
-                modifier = Modifier.size(20.dp)
+                modifier = Modifier.size(21.dp)
             )
         }
     }

@@ -1,5 +1,5 @@
-package com.ryzen.tvremote.ui
-
-enum class ControlMode { SWIPE, DPAD }
+﻿package com.ryzen.tvremote.ui
 
 enum class ThemeMode { SYSTEM, LIGHT, DARK }
+
+enum class ControlMode { DPAD, SWIPE }

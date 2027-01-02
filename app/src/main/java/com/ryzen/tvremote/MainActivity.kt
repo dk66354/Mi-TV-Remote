@@ -23,17 +23,14 @@ import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
-import androidx.compose.animation.scaleOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
@@ -60,19 +57,15 @@ import androidx.compose.ui.unit.dp
 import com.ryzen.tvremote.apps.AppShortcut
 import com.ryzen.tvremote.protocol.ConnectionStatus
 import com.ryzen.tvremote.protocol.RemoteKey
-import com.ryzen.tvremote.ui.ControlMode
 import com.ryzen.tvremote.ui.MainViewModel
-import com.ryzen.tvremote.ui.components.AddAppSheet
 import com.ryzen.tvremote.ui.components.AppStrip
 import com.ryzen.tvremote.ui.components.ConnectionStage
 import com.ryzen.tvremote.ui.components.ControlDeck
 import com.ryzen.tvremote.ui.components.DPad
 import com.ryzen.tvremote.ui.components.DevicePickerSheet
 import com.ryzen.tvremote.ui.components.LocalHapticsEnabled
-import com.ryzen.tvremote.ui.components.ModeSwitch
 import com.ryzen.tvremote.ui.components.PairingSheet
 import com.ryzen.tvremote.ui.components.SettingsSheet
-import com.ryzen.tvremote.ui.components.SwipePad
 import com.ryzen.tvremote.ui.components.TopBar
 import com.ryzen.tvremote.ui.components.TutorialSheet
 import com.ryzen.tvremote.ui.components.TypePanel
@@ -165,7 +158,6 @@ fun TVRemoteScreen(viewModel: MainViewModel) {
     val themeMode by viewModel.themeMode.collectAsState()
     val pureBlack by viewModel.isAmoledMode.collectAsState()
     val dynamicColor by viewModel.dynamicColor.collectAsState()
-    val controlMode by viewModel.controlMode.collectAsState()
     val hapticsEnabled by viewModel.hapticsEnabled.collectAsState()
     val volumeKeys by viewModel.volumeKeysControlTv.collectAsState()
     val autoKeyboard by viewModel.autoKeyboard.collectAsState()
@@ -178,10 +170,6 @@ fun TVRemoteScreen(viewModel: MainViewModel) {
     val isTyping by viewModel.isTyping.collectAsState()
     val showSettings by viewModel.showSettings.collectAsState()
     val showTutorial by viewModel.showTutorial.collectAsState()
-
-    var showAddApp by remember { mutableStateOf(false) }
-    var editingApp by remember { mutableStateOf<AppShortcut?>(null) }
-
     val scheme = MaterialTheme.colorScheme
     val connected = status is ConnectionStatus.Connected
     val hasTv = currentIp.isNotEmpty()
@@ -244,10 +232,6 @@ fun TVRemoteScreen(viewModel: MainViewModel) {
                 shortcuts = shortcuts,
                 enabled = connected,
                 onLaunch = { viewModel.launchApp(it) },
-                onAdd = { editingApp = null; showAddApp = true },
-                onEdit = { editingApp = it; showAddApp = true },
-                onMove = { app, delta -> viewModel.moveShortcut(app.id, delta) },
-                onRemove = { viewModel.removeShortcut(it.id) },
                 modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 4.dp)
             )
         }
@@ -267,39 +251,14 @@ fun TVRemoteScreen(viewModel: MainViewModel) {
                 label = "stage"
             ) { isConnected ->
                 if (isConnected) {
-                    Column(
+                    BoxWithConstraints(
                         modifier = Modifier.fillMaxSize(),
-                        horizontalAlignment = Alignment.CenterHorizontally
+                        contentAlignment = Alignment.Center
                     ) {
-                        ModeSwitch(mode = controlMode, onModeChange = { viewModel.setControlMode(it) })
-                        Spacer(Modifier.height(12.dp))
-                        AnimatedContent(
-                            targetState = controlMode,
-                            transitionSpec = {
-                                (fadeIn(Motion.effects()) + scaleIn(Motion.spatial(), initialScale = 0.9f)) togetherWith
-                                    (fadeOut(Motion.effects()) + scaleOut(Motion.effects(), targetScale = 0.96f))
-                            },
-                            modifier = Modifier
-                                .weight(1f)
-                                .fillMaxWidth(),
-                            label = "controlMode"
-                        ) { mode ->
-                            when (mode) {
-                                ControlMode.SWIPE -> SwipePad(
-                                    onKey = { key, direction -> viewModel.sendKey(key, direction) },
-                                    modifier = Modifier.fillMaxSize()
-                                )
-                                ControlMode.DPAD -> BoxWithConstraints(
-                                    modifier = Modifier.fillMaxSize(),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    DPad(
-                                        onKey = { key, direction -> viewModel.sendKey(key, direction) },
-                                        modifier = Modifier.size(minOf(maxWidth, maxHeight, 340.dp))
-                                    )
-                                }
-                            }
-                        }
+                        DPad(
+                            onKey = { key, direction -> viewModel.sendKey(key, direction) },
+                            modifier = Modifier.size(minOf(maxWidth, maxHeight, 340.dp))
+                        )
                     }
                 } else {
                     ConnectionStage(
@@ -393,7 +352,6 @@ fun TVRemoteScreen(viewModel: MainViewModel) {
 
     if (showSettings) {
         SettingsSheet(
-            controlMode = controlMode,
             themeMode = themeMode,
             isDark = isDarkTheme(themeMode),
             pureBlack = pureBlack,
@@ -401,18 +359,12 @@ fun TVRemoteScreen(viewModel: MainViewModel) {
             hapticsEnabled = hapticsEnabled,
             volumeKeysControlTv = volumeKeys,
             autoKeyboard = autoKeyboard,
-            onControlModeChange = { viewModel.setControlMode(it) },
             onThemeModeChange = { viewModel.setThemeMode(it) },
             onPureBlackChange = { viewModel.setAmoledMode(it) },
             onDynamicColorChange = { viewModel.setDynamicColor(it) },
             onHapticsChange = { viewModel.setHapticsEnabled(it) },
             onVolumeKeysChange = { viewModel.setVolumeKeysControlTv(it) },
             onAutoKeyboardChange = { viewModel.setAutoKeyboard(it) },
-            onAddApp = {
-                viewModel.showSettings.value = false
-                editingApp = null
-                showAddApp = true
-            },
             onSwitchTv = {
                 viewModel.showSettings.value = false
                 viewModel.showDevicePicker.value = true
@@ -428,25 +380,3 @@ fun TVRemoteScreen(viewModel: MainViewModel) {
             onDismiss = { viewModel.showSettings.value = false }
         )
     }
-
-    if (showAddApp) {
-        AddAppSheet(
-            editing = editingApp,
-            existing = shortcuts,
-            onAddPreset = { viewModel.addShortcut(it.toShortcut()) },
-            onSave = { app ->
-                if (editingApp != null) viewModel.updateShortcut(app) else viewModel.addShortcut(app)
-                showAddApp = false
-                editingApp = null
-            },
-            onDismiss = {
-                showAddApp = false
-                editingApp = null
-            }
-        )
-    }
-
-    if (showTutorial) {
-        TutorialSheet(onDismiss = { viewModel.dismissTutorial() })
-    }
-}

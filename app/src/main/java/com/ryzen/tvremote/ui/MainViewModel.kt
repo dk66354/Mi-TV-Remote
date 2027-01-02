@@ -73,7 +73,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     private val _themeMode = MutableStateFlow(
         runCatching { ThemeMode.valueOf(prefs.getString(KEY_THEME_MODE, null) ?: "") }
-            .getOrDefault(ThemeMode.DARK)
+            .getOrDefault(ThemeMode.LIGHT)
     )
     val themeMode: StateFlow<ThemeMode> = _themeMode.asStateFlow()
 
@@ -477,7 +477,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         val name = _currentName.value
         demoStatus.value = when (state) {
             "connected" -> ConnectionStatus.Connected("demo", name)
-            "connecting" -> ConnectionStatus.Connecting("Connecting…")
+            "connecting" -> ConnectionStatus.Connecting("Connectingâ€¦")
             "pairing" -> ConnectionStatus.NeedsPairing()
             "error" -> ConnectionStatus.Error("Demo error")
             "idle" -> ConnectionStatus.Disconnected

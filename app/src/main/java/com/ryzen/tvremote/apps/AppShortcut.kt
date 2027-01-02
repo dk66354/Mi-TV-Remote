@@ -51,7 +51,7 @@ object AppPresets {
         AppPreset("kodi", "Kodi", "market://launch?id=org.xbmc.kodi", 0xFF17B2E7)
     )
 
-    val defaultIds = listOf("youtube", "netflix", "primevideo", "spotify")
+    val defaultIds = listOf("youtube", "primevideo")
 
     /** Swatches offered when creating a custom app. */
     val swatches: List<Long> = listOf(
@@ -111,7 +111,7 @@ class AppShortcutRepository(private val prefs: SharedPreferences) {
             return seeded
         }
         return try {
-            AppShortcutCodec.decode(json)
+            AppShortcutCodec.decode(json).filterNot { it.presetId == "netflix" || it.presetId == "spotify" }
         } catch (_: Exception) {
             emptyList()
         }
